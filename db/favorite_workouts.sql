@@ -28,7 +28,7 @@ create policy favorites_select_own on public.user_favorite_workouts for select u
 create policy favorites_insert_own on public.user_favorite_workouts for insert with check (auth.uid() = user_id);
 create policy favorites_delete_own on public.user_favorite_workouts for delete using (auth.uid() = user_id);
 
-revoke all on public.user_favorite_workouts from anon, public;
+revoke all on public.user_favorite_workouts from anon, public, authenticated;
 grant select, insert, delete on public.user_favorite_workouts to authenticated;
 
 -- At most 5 favorites per user.
