@@ -9,7 +9,7 @@ import { motion, useMotionValue, animate } from 'motion/react';
 import {
   Flame, ChevronRight, Search, Lock, Trophy, Swords, Plus, Crown,
   TrendingUp, Award, Sparkles, Target, Clock, Gauge,
-  Minus, Check, ArrowLeft, Users, Timer, RefreshCw, Star, Ban,
+  Minus, Check, ArrowLeft, Users, Timer, RefreshCw, Star, Ban, Trash2,
   X, ChevronLeft, Share2, Download, Dumbbell,
 } from 'lucide-react';
 import {
@@ -1713,6 +1713,10 @@ function pickVariedExercises(pool: Exercise[], count: number, records?: Record<s
 // ─── Starred exercises (unlocked at Quest level 4) ───
 const STAR_UNLOCK_LEVEL = 4;
 const MAX_STARRED = 100;
+// ─── Favorite workouts (unlocked at Quest level 9) ───
+const FAVORITE_UNLOCK_LEVEL = 9;
+const MAX_FAVORITES = 5;
+interface FavoriteWorkout { id: string; name: string; exercise_ids: string[]; created_at: string }
 const lastStarredKey = (userId: string) => `wodxp_last_starred_${userId}`;
 function readLastStarred(userId: string): Set<string> {
   try {
@@ -2512,11 +2516,13 @@ function WodResultScreen({ result, wod, onHome }: {
   );
 }
 
-function GeneratorScreen({ exercises, totalExerciseCount, records, userId, starredIds, onBack, onStart }: { exercises: Exercise[]; totalExerciseCount: number; records: Record<string, ExerciseRecord>; userId: string; starredIds: Set<string>; onBack: () => void; onStart: (exs: Exercise[], durationMinutes: number, pool: Exercise[], mixed: boolean) => void }) {
+function GeneratorScreen({ exercises, totalExerciseCount, records, userId, starredIds, favorites, favUnlocked, onStartFavorite, onDeleteFavorite, onBack, onStart }: { favorites: FavoriteWorkout[]; favUnlocked: boolean; onStartFavorite: (fav: FavoriteWorkout) => boolean; onDeleteFavorite: (id: string) => void; exercises: Exercise[]; totalExerciseCount: number; records: Record<string, ExerciseRecord>; userId: string; starredIds: Set<string>; onBack: () => void; onStart: (exs: Exercise[], durationMinutes: number, pool: Exercise[], mixed: boolean) => void }) {
   const [equipment, setEquipment] = useState<Set<'kettlebell' | 'dumbbell' | 'bodyweight'>>(
     new Set(['kettlebell', 'dumbbell', 'bodyweight'])
   );
   const [goal, setGoal] = useState<'strength' | 'conditioning' | 'mobility' | 'mixed'>('mixed');
+  const [favNote, setFavNote] = useState<string | null>(null);
+  const [confirmDeleteFav, setConfirmDeleteFav] = useState<string | null>(null);
   const [duration, setDuration] = useState<10 | 20 | 30 | 45>(20);
   const [focus, setFocus] = useState<'full' | 'upper' | 'lower'>('full');
   const [emptyMsg, setEmptyMsg] = useState<string | null>(null);
@@ -2588,6 +2594,42 @@ function GeneratorScreen({ exercises, totalExerciseCount, records, userId, starr
         </div>
       </div>
       <div className="flex flex-col gap-6">
+        {!favUnlocked ? (
+          <div className="flex items-center gap-2 rounded-xl border px-4 py-3" style={{ borderColor: C.border, backgroundColor: C.surface, color: C.muted }}>
+            <Star size={14} /> <span className="text-xs font-semibold" style={SG}>Favorite workouts · Unlocks at level {FAVORITE_UNLOCK_LEVEL}</span>
+          </div>
+        ) : (
+          <div className="rounded-2xl border p-4" style={{ borderColor: C.border, backgroundColor: C.surface }}>
+            <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider" style={{ color: C.muted }}>
+              <Star size={14} style={{ color: C.xp }} /> Favorite workouts <span style={MO}>({favorites.length}/{MAX_FAVORITES})</span>
+            </p>
+            {favorites.length === 0 ? (
+              <p className="text-xs" style={{ color: C.muted }}>Finish a workout and tap Save as favorite to repeat it here.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {favorites.map((f) => (
+                  <div key={f.id} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2" style={{ borderColor: C.border }}>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold" style={SG}>{f.name}</p>
+                      <p className="text-[11px]" style={{ color: C.muted }}>{f.exercise_ids.length} exercises</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button onClick={() => { setConfirmDeleteFav(confirmDeleteFav === f.id ? null : f.id); }} aria-label="Delete favorite" className="rounded-lg border p-1.5" style={{ borderColor: confirmDeleteFav === f.id ? C.conditioning : C.border, color: confirmDeleteFav === f.id ? C.conditioning : C.muted }}>
+                        <Trash2 size={14} />
+                      </button>
+                      {confirmDeleteFav === f.id ? (
+                        <button onClick={() => { onDeleteFavorite(f.id); setConfirmDeleteFav(null); }} className="rounded-lg px-3 py-1.5 text-xs font-bold" style={{ backgroundColor: C.conditioning, color: '#1A0A00', ...SG }}>Delete</button>
+                      ) : (
+                        <button onClick={() => { setFavNote(null); if (!onStartFavorite(f)) setFavNote('None of the exercises in that workout are available right now.'); }} className="rounded-lg px-3 py-1.5 text-xs font-bold" style={{ backgroundColor: C.xp, color: '#04140A', ...SG }}>Start</button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {favNote && <p className="mt-2 text-xs" style={{ color: C.conditioning }}>{favNote}</p>}
+          </div>
+        )}
         <div>
           <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider" style={{ color: C.muted }}>
             <span style={{ color: C.kettlebell }}>●</span> Equipment <span className="normal-case" style={{ color: C.muted }}>(tap to select any combination)</span>
@@ -4374,7 +4416,50 @@ function detectSessionPopups(prev: UserStats, next: UserStats): { levelUps: { at
   return { levelUps, streakMessage };
 }
 
-function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, newlyUnlocked, unlockedChallenge, xpCapped, clearedChallenges, onHome }: {
+function SaveFavoriteCard({ favorite }: { favorite: { unlocked: boolean; count: number; canSave: boolean; onSave: (name: string) => Promise<string | null> } }) {
+  const [name, setName] = useState(() => `Workout ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!favorite.canSave) return null;
+  if (!favorite.unlocked) {
+    return (
+      <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border px-4 py-3" style={{ borderColor: C.border, backgroundColor: C.surface, color: C.muted }}>
+        <Star size={14} /> <span className="text-xs font-semibold" style={SG}>Save as favorite · Unlocks at level {FAVORITE_UNLOCK_LEVEL}</span>
+      </div>
+    );
+  }
+  if (saved) {
+    return <p className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold" style={{ color: C.xp, ...SG }}><Star size={14} fill={C.xp} /> Saved. Find it under Generate Workout.</p>;
+  }
+  if (favorite.count >= MAX_FAVORITES) {
+    return <p className="mt-6 text-center text-xs" style={{ color: C.muted }}>You have {MAX_FAVORITES} favorite workouts. Delete one under Generate Workout to save another.</p>;
+  }
+  return (
+    <div className="mt-6">
+      {!open ? (
+        <button onClick={() => setOpen(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl border py-3 text-sm font-bold" style={{ borderColor: C.xp, color: C.xp, ...SG }}>
+          <Star size={14} /> Save as favorite
+        </button>
+      ) : (
+        <div className="rounded-2xl border p-4" style={{ borderColor: C.border, backgroundColor: C.surface }}>
+          <p className="mb-2 text-xs font-medium uppercase tracking-wider" style={{ color: C.muted }}>Name your favorite</p>
+          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" style={{ borderColor: C.border, backgroundColor: C.bg, color: C.text }} />
+          {error && <p className="mt-2 text-xs" style={{ color: C.conditioning }}>{error}</p>}
+          <div className="mt-3 flex gap-2">
+            <button onClick={() => setOpen(false)} className="flex-1 rounded-xl border py-2 text-xs font-semibold" style={{ borderColor: C.border, color: C.muted }}>Cancel</button>
+            <button disabled={saving || name.trim().length === 0} onClick={async () => { setSaving(true); setError(null); const err = await favorite.onSave(name.trim()); setSaving(false); if (err) setError(err); else setSaved(true); }}
+              className="flex-1 rounded-xl py-2 text-xs font-bold disabled:opacity-40" style={{ backgroundColor: C.xp, color: '#04140A', ...SG }}>Save</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, newlyUnlocked, unlockedChallenge, xpCapped, clearedChallenges, favorite, onHome }: {
+  favorite: { unlocked: boolean; count: number; canSave: boolean; onSave: (name: string) => Promise<string | null> };
   xpEarned: number;
   exerciseSummary: SessionExerciseSummary[];
   clearedChallenges: ChallengeClear[];
@@ -4491,6 +4576,7 @@ function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, ne
           You've hit today's XP limit (2 workouts/day) — this session was still saved, but XP resumes tomorrow.
         </p>
       )}
+      <SaveFavoriteCard favorite={favorite} />
       <button onClick={onHome} className="mt-8 w-full rounded-2xl py-4 text-lg font-bold" style={{ backgroundColor: C.xp, color: '#04140A', ...SG }}>
         Back to Home
       </button>
@@ -7177,6 +7263,44 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     });
     return () => { cancelled = true; };
   }, []);
+  // Favorite workouts (unlocked at Quest level 9): a saved list of exercises that can be started again.
+  const favUnlocked = stats.level >= FAVORITE_UNLOCK_LEVEL;
+  const [favorites, setFavorites] = useState<FavoriteWorkout[]>([]);
+  const [lastWorkoutIds, setLastWorkoutIds] = useState<string[]>([]);
+  React.useEffect(() => {
+    let cancelled = false;
+    createClient().from('user_favorite_workouts').select('id, name, exercise_ids, created_at').order('created_at', { ascending: false }).limit(20).then(({ data, error }) => {
+      if (!cancelled && !error && data) setFavorites(data as FavoriteWorkout[]);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const saveFavorite = async (name: string): Promise<string | null> => {
+    if (!favUnlocked || lastWorkoutIds.length === 0) return 'Nothing to save.';
+    const { data, error } = await createClient().from('user_favorite_workouts').insert({ user_id: user.id, name, exercise_ids: lastWorkoutIds }).select('id, name, exercise_ids, created_at').single();
+    if (error || !data) return error?.message?.includes('too_many_favorite_workouts') ? `You can have at most ${MAX_FAVORITES} favorites.` : 'Could not save. Try again.';
+    setFavorites((prev) => [data as FavoriteWorkout, ...prev]);
+    return null;
+  };
+  const deleteFavorite = async (id: string) => {
+    const before = favorites;
+    setFavorites((prev) => prev.filter((f) => f.id !== id));
+    const { error } = await createClient().from('user_favorite_workouts').delete().eq('id', id).eq('user_id', user.id);
+    if (error) setFavorites(before);
+  };
+  const startFavorite = (fav: FavoriteWorkout): boolean => {
+    const byId = new Map(exercises.filter((e) => !blockedIds.has(e.id)).map((e) => [e.id, e]));
+    const exs = fav.exercise_ids.map((id) => byId.get(id)).filter((e): e is Exercise => !!e);
+    if (exs.length === 0) return false;
+    const n = exs.length;
+    setSessionPreset(undefined);
+    setSessionExercises(exs);
+    setSessionMixed(false);
+    setSessionPool(exercises.filter((e) => !blockedIds.has(e.id)));
+    setSessionDurationMinutes(n <= 3 ? 10 : n === 4 ? 20 : n === 5 ? 30 : 45);
+    const skip = typeof window !== 'undefined' && window.localStorage.getItem('wodxp_skip_safety_notice') === '1';
+    setScreen(skip ? 'workout' : 'safety');
+    return true;
+  };
   const toggleStar = async (ex: Exercise) => {
     if (!starUnlocked) return;
     const wasStarred = starredIds.has(ex.id);
@@ -7429,6 +7553,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
 
   const handleFinish = async (requestedXp: number, grantedXp: number, doneLogs: { exerciseId: string; weight: number; reps: number }[] = [], challenges: ChallengeClear[] = []) => {
     setSessionCleared(challenges);
+    setLastWorkoutIds(doneLogs.map((d) => d.exerciseId));
     setLastXP(grantedXp);
     const previousRecords = exerciseRecords;
     setXpCapped(grantedXp < requestedXp);
@@ -7558,7 +7683,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     <>
       <GlobalStyle />
       <PageTransition screenKey={screen}>
-        <GeneratorScreen exercises={exercises.filter((e) => !blockedIds.has(e.id))} totalExerciseCount={totalExerciseCount} records={exerciseRecords} userId={user.id} starredIds={starUnlocked ? starredIds : new Set<string>()} onBack={() => setScreen('tab')}
+        <GeneratorScreen exercises={exercises.filter((e) => !blockedIds.has(e.id))} totalExerciseCount={totalExerciseCount} records={exerciseRecords} userId={user.id} starredIds={starUnlocked ? starredIds : new Set<string>()} favorites={favorites} favUnlocked={favUnlocked} onStartFavorite={startFavorite} onDeleteFavorite={deleteFavorite} onBack={() => setScreen('tab')}
           onStart={(exs, durationMinutes, pool, mixed) => {
             setSessionPreset(undefined);
             setSessionExercises(exs);
@@ -7606,7 +7731,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     <>
       <GlobalStyle />
       <PageTransition screenKey={screen}>
-        <CompleteScreen xpEarned={lastXP} exerciseSummary={sessionSummary} levelUps={sessionLevelUps} streakMessage={sessionStreakMessage} newlyUnlocked={sessionNewlyUnlocked} unlockedChallenge={sessionUnlockedChallenge} xpCapped={xpCapped} clearedChallenges={sessionCleared} onHome={() => { setScreen('tab'); setTab('home'); }} />
+        <CompleteScreen xpEarned={lastXP} exerciseSummary={sessionSummary} levelUps={sessionLevelUps} streakMessage={sessionStreakMessage} newlyUnlocked={sessionNewlyUnlocked} unlockedChallenge={sessionUnlockedChallenge} xpCapped={xpCapped} clearedChallenges={sessionCleared} favorite={{ unlocked: favUnlocked, count: favorites.length, canSave: lastWorkoutIds.length > 0, onSave: saveFavorite }} onHome={() => { setScreen('tab'); setTab('home'); }} />
       </PageTransition>
     </>
   );
