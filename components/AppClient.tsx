@@ -393,6 +393,8 @@ function useWakeLock(active: boolean) {
  * exercises available in more than one equipment version.
  */
 const EXERCISE_ILLUSTRATION_IMAGES: Record<string, string> = {
+  'Santa Sack Toss|kettlebell': '/exercise-images/kettlebell/santa_sack_toss__kettlebell.png',
+  'Santa Sack Toss|dumbbell': '/exercise-images/dumbbell/santa_sack_toss__dumbbell.png',
   'Alternating Curl|dumbbell': '/exercise-images/dumbbell/alternating_curl.png',
   'Forward Lunge|dumbbell': '/exercise-images/dumbbell/forward_lunge__dumbbell.png',
   'Alternating Swing|kettlebell': '/exercise-images/kettlebell/alternating_swing.png',
