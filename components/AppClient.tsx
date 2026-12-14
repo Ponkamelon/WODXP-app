@@ -33,6 +33,7 @@ interface Exercise {
   xp_value: number; default_sets: number; default_reps: number;
   default_weight_kg: number; illustration_url?: string; instructions?: string;
   body_region?: 'upper' | 'lower' | 'core' | 'full';
+  unlock_key?: string | null;
 }
 interface BossExercise { exercise_name: string; reps?: number; duration_seconds?: number; }
 interface LevelChallenge {
@@ -59,7 +60,7 @@ interface ClassicWod {
 }
 interface WodSummary { completed: number; gold: number; silver: number; bronze: number; }
 interface Props {
-  user: User; stats: UserStats; exercises: Exercise[]; challengeExercises: Exercise[]; allTimeStats: AllTimeStats;
+  user: User; stats: UserStats; exercises: Exercise[]; specialExercises: Exercise[]; unlockedSpecialKeys: string[]; challengeExercises: Exercise[]; allTimeStats: AllTimeStats;
   levelChallenges: LevelChallenge[]; bossBattles: BossBattle[]; totalExerciseCount: number;
   classicWods: ClassicWod[]; wodSummary: WodSummary; wodMedals: Record<number, string>;
 }
@@ -392,6 +393,8 @@ function useWakeLock(active: boolean) {
  * exercises available in more than one equipment version.
  */
 const EXERCISE_ILLUSTRATION_IMAGES: Record<string, string> = {
+  'Santa Sack Toss|kettlebell': '/exercise-images/kettlebell/santa_sack_toss__kettlebell.png',
+  'Santa Sack Toss|dumbbell': '/exercise-images/dumbbell/santa_sack_toss__dumbbell.png',
   'Alternating Curl|dumbbell': '/exercise-images/dumbbell/alternating_curl.png',
   'Forward Lunge|dumbbell': '/exercise-images/dumbbell/forward_lunge__dumbbell.png',
   'Alternating Swing|kettlebell': '/exercise-images/kettlebell/alternating_swing.png',
@@ -4458,7 +4461,8 @@ function SaveFavoriteCard({ favorite }: { favorite: { unlocked: boolean; count: 
   );
 }
 
-function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, newlyUnlocked, unlockedChallenge, xpCapped, clearedChallenges, favorite, onHome }: {
+function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, newlyUnlocked, specialUnlocked, unlockedChallenge, xpCapped, clearedChallenges, favorite, onHome }: {
+  specialUnlocked: boolean;
   favorite: { unlocked: boolean; count: number; canSave: boolean; onSave: (name: string) => Promise<string | null> };
   xpEarned: number;
   exerciseSummary: SessionExerciseSummary[];
@@ -4523,6 +4527,15 @@ function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, ne
           <p className="mt-1 text-sm" style={{ color: C.text }}>
             {newlyUnlocked} new {newlyUnlocked === 1 ? 'exercise is' : 'exercises are'} now available to train.
           </p>
+        </div>
+      )}
+
+      {specialUnlocked && (
+        <div className="mt-4 w-full rounded-2xl border p-5" style={{ borderColor: C.xp, backgroundColor: `${C.xp}15`, boxShadow: `0 0 20px ${C.xp}33` }}>
+          <p className="flex items-center justify-center gap-2 text-lg font-bold" style={{ color: C.xp, ...SG }}>
+            <Sparkles size={20} /> Special exercise unlocked!
+          </p>
+          <p className="mt-1 text-sm" style={{ color: C.text }}>Santa Sack Toss is now in Exercises under Special. Merry Christmas!</p>
         </div>
       )}
 
@@ -4687,14 +4700,14 @@ function ExerciseDetailModal({ exercise, onClose, blocked, onToggleBlock, starre
   );
 }
 
-function ExercisesScreen({ exercises, blockedIds, onToggleBlock, starredIds, onToggleStar, starLocked }: { exercises: Exercise[]; blockedIds: Set<string>; onToggleBlock: (ex: Exercise) => void; starredIds: Set<string>; onToggleStar: (ex: Exercise) => void; starLocked: boolean }) {
+function ExercisesScreen({ exercises, lockedSpecial, blockedIds, onToggleBlock, starredIds, onToggleStar, starLocked }: { lockedSpecial: Exercise[]; exercises: Exercise[]; blockedIds: Set<string>; onToggleBlock: (ex: Exercise) => void; starredIds: Set<string>; onToggleStar: (ex: Exercise) => void; starLocked: boolean }) {
   const [showBlocked, setShowBlocked] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState('all');
   const [equipFilter, setEquipFilter] = useState<'all' | Equipment>('all');
   const [selected, setSelected] = useState<Exercise | null>(null);
-  const cats = ['all', ...Array.from(new Set(exercises.map((e) => e.category)))];
+  const cats = ['all', ...Array.from(new Set([...exercises.map((e) => e.category), ...(lockedSpecial.length > 0 ? ['special' as ExerciseCategory] : [])]))];
   const filtered = exercises.filter((e) => {
     const matchesCat = cat === 'all' || e.category === cat;
     const matchesEquip = equipFilter === 'all' || e.equipment.includes(equipFilter);
@@ -4705,6 +4718,10 @@ function ExercisesScreen({ exercises, blockedIds, onToggleBlock, starredIds, onT
   });
   const blockedCount = exercises.filter((e) => blockedIds.has(e.id)).length;
   const starredCount = exercises.filter((e) => starredIds.has(e.id)).length;
+  // Locked seasonal exercises show greyed under the Special filter only.
+  const lockedShown = cat === 'special' && !showBlocked && !showStarred && equipFilter === 'all'
+    ? lockedSpecial.filter((e) => e.name.toLowerCase().includes(search.toLowerCase()))
+    : [];
 
   return (
     <div className="min-h-screen pb-24" style={{ backgroundColor: C.bg }}>
@@ -4755,7 +4772,22 @@ function ExercisesScreen({ exercises, blockedIds, onToggleBlock, starredIds, onT
         ))}
       </div>
       <div className="mt-3 flex flex-col gap-2 px-5">
-        {filtered.length === 0 ? (
+        {lockedShown.map((ex) => (
+          <div key={ex.id} className="flex items-center gap-3 rounded-2xl border p-3" style={{ borderColor: C.border, backgroundColor: C.surface, opacity: 0.55 }}>
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 font-bold" style={{ color: C.text, ...SG }}><Lock size={13} className="shrink-0" style={{ color: C.muted }} /><span className="truncate">{ex.name}</span></p>
+              <p className="mt-1 text-[11px] font-medium" style={{ color: C.muted }}>Unlocks Dec 24–26: finish a workout</p>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                {ex.equipment.map((eq) => (
+                  <span key={eq} className="flex items-center gap-1 text-[11px] font-medium capitalize" style={{ color: EQUIPMENT_COLORS[eq as Equipment] }}>
+                    <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: EQUIPMENT_COLORS[eq as Equipment] }} />{eq}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
+        {filtered.length === 0 && lockedShown.length === 0 ? (
           <p className="py-8 text-center text-sm" style={{ color: C.muted }}>{showBlocked ? 'No blocked exercises.' : showStarred ? 'No starred exercises.' : 'No exercises found.'}</p>
         ) : (
           filtered.map((ex) => {
@@ -7137,7 +7169,7 @@ const SCREEN_DEPTH: Record<string, number> = {
   complete: 4,
 };
 
-export default function AppClient({ user, stats: initialStats, exercises: initialExercises, challengeExercises, allTimeStats: initialAllTimeStats, levelChallenges, bossBattles, totalExerciseCount, classicWods, wodSummary: initialWodSummary, wodMedals }: Props) {
+export default function AppClient({ user, stats: initialStats, exercises: initialExercises, specialExercises, unlockedSpecialKeys, challengeExercises, allTimeStats: initialAllTimeStats, levelChallenges, bossBattles, totalExerciseCount, classicWods, wodSummary: initialWodSummary, wodMedals }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('home');
   const [screen, setScreen] = useState<Screen>('tab');
@@ -7319,7 +7351,12 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     if (error && !(error.code === '23505')) apply(wasStarred); // 23505 = already starred, fine
   };
   const [allTimeStats, setAllTimeStats] = useState(initialAllTimeStats);
-  const [exercises, setExercises] = useState(initialExercises);
+  // Seasonal 'Special' exercises (unlock_key set) join the list only once the player has unlocked them.
+  const [unlockedKeys, setUnlockedKeys] = useState<string[]>(unlockedSpecialKeys);
+  const [exercises, setExercises] = useState<Exercise[]>(() => [...initialExercises, ...specialExercises.filter((e) => e.unlock_key && unlockedSpecialKeys.includes(e.unlock_key))]);
+  const [sessionSpecialUnlocked, setSessionSpecialUnlocked] = useState(false);
+  const lockedSpecial = specialExercises.filter((e) => !e.unlock_key || !unlockedKeys.includes(e.unlock_key));
+  const unlockedSpecialCount = exercises.filter((e) => e.unlock_key).length;
   // Add-to-Home-Screen: hidden when already running as an installed app.
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -7516,15 +7553,16 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
   // after a workout unless explicitly refetched. Returns how many NEW
   // exercises became available compared to the current list, so the caller
   // can show a "you unlocked new movements" popup when it's > 0.
-  const refreshExercises = async (newMaxLevel: number) => {
+  const refreshExercises = async (newMaxLevel: number, keys: string[] = unlockedKeys) => {
     const supabase = createClient();
     const { data } = await supabase
       .from('exercises')
       .select('*')
+      .is('unlock_key', null)
       .lte('unlock_level', newMaxLevel)
       .order('unlock_level', { ascending: true });
-    const newCount = data ? data.length - exercises.length : 0;
-    if (data) setExercises(data);
+    const newCount = data ? data.length - exercises.filter((e) => !e.unlock_key).length : 0;
+    if (data) setExercises([...data, ...specialExercises.filter((e) => e.unlock_key && keys.includes(e.unlock_key))]);
     return Math.max(0, newCount);
   };
 
@@ -7558,6 +7596,17 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     const previousRecords = exerciseRecords;
     setXpCapped(grantedXp < requestedXp);
     const supabase = createClient();
+    // Christmas: finishing a workout on 24-26 Dec (player's own date) unlocks the Special exercises.
+    // The server re-checks the date and that a workout was really completed; best effort, never blocks.
+    let keys = unlockedKeys;
+    let specialJustUnlocked = false;
+    try {
+      const d = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const { data: claimed } = await supabase.rpc('claim_christmas_unlock', { p_local_date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` });
+      if (claimed === true) { keys = [...keys, 'christmas']; specialJustUnlocked = true; setUnlockedKeys(keys); }
+    } catch { /* ignore */ }
+    setSessionSpecialUnlocked(specialJustUnlocked);
     const previousStats = stats;
     const { data } = await supabase.from('user_stats').select('*').eq('user_id', user.id).single();
     if (data) {
@@ -7585,9 +7634,10 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
       }
 
       const newMaxLevel = Math.max(data.level_strength, data.level_mobility, data.level_conditioning);
-      const newlyUnlocked = await refreshExercises(newMaxLevel);
+      const newlyUnlocked = await refreshExercises(newMaxLevel, keys);
       setSessionNewlyUnlocked(newlyUnlocked);
     } else {
+      if (specialJustUnlocked) setExercises((prev) => [...prev, ...specialExercises.filter((e) => e.unlock_key && keys.includes(e.unlock_key) && !prev.some((p) => p.id === e.id))]);
       setSessionLevelUps([]);
       setSessionStreakMessage(null);
       setSessionNewlyUnlocked(0);
@@ -7683,7 +7733,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     <>
       <GlobalStyle />
       <PageTransition screenKey={screen}>
-        <GeneratorScreen exercises={exercises.filter((e) => !blockedIds.has(e.id))} totalExerciseCount={totalExerciseCount} records={exerciseRecords} userId={user.id} starredIds={starUnlocked ? starredIds : new Set<string>()} favorites={favorites} favUnlocked={favUnlocked} onStartFavorite={startFavorite} onDeleteFavorite={deleteFavorite} onBack={() => setScreen('tab')}
+        <GeneratorScreen exercises={exercises.filter((e) => !blockedIds.has(e.id))} totalExerciseCount={totalExerciseCount + unlockedSpecialCount} records={exerciseRecords} userId={user.id} starredIds={starUnlocked ? starredIds : new Set<string>()} favorites={favorites} favUnlocked={favUnlocked} onStartFavorite={startFavorite} onDeleteFavorite={deleteFavorite} onBack={() => setScreen('tab')}
           onStart={(exs, durationMinutes, pool, mixed) => {
             setSessionPreset(undefined);
             setSessionExercises(exs);
@@ -7731,7 +7781,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     <>
       <GlobalStyle />
       <PageTransition screenKey={screen}>
-        <CompleteScreen xpEarned={lastXP} exerciseSummary={sessionSummary} levelUps={sessionLevelUps} streakMessage={sessionStreakMessage} newlyUnlocked={sessionNewlyUnlocked} unlockedChallenge={sessionUnlockedChallenge} xpCapped={xpCapped} clearedChallenges={sessionCleared} favorite={{ unlocked: favUnlocked, count: favorites.length, canSave: lastWorkoutIds.length > 0, onSave: saveFavorite }} onHome={() => { setScreen('tab'); setTab('home'); }} />
+        <CompleteScreen xpEarned={lastXP} exerciseSummary={sessionSummary} levelUps={sessionLevelUps} streakMessage={sessionStreakMessage} newlyUnlocked={sessionNewlyUnlocked} specialUnlocked={sessionSpecialUnlocked} unlockedChallenge={sessionUnlockedChallenge} xpCapped={xpCapped} clearedChallenges={sessionCleared} favorite={{ unlocked: favUnlocked, count: favorites.length, canSave: lastWorkoutIds.length > 0, onSave: saveFavorite }} onHome={() => { setScreen('tab'); setTab('home'); }} />
       </PageTransition>
     </>
   );
@@ -7742,7 +7792,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
       user={user} stats={stats} onGenerate={() => setScreen('generator')}
       onChallenge={() => setScreen('challenge')} onBoss={() => setScreen('boss')}
       levelChallenges={levelChallenges} bossBattles={bossBattles}
-      unlockedCount={exercises.length} totalCount={totalExerciseCount}
+      unlockedCount={exercises.length} totalCount={totalExerciseCount + unlockedSpecialCount}
       testNotice={testNotice} onTestNotice={handleTestNotice} onDismissTestNotice={dismissRetest} onFriends={() => setTab('friends')}
       installCard={installAvailable && !installCardDismissed ? { onOpen: () => setShowInstallGuide(true), onDismiss: dismissInstallCard } : null}
     />
@@ -7760,7 +7810,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
   else if (tab === 'tests') content = <TestsScreen tests={fitnessTests} results={fitnessResults} level={stats.level} available={testsAvailable} newIds={newTests.map((t) => t.id)}
     onOpen={(t) => { setSelectedTestId(t.id); setScreen('test'); }}
     premiumLocked={premiumLocked} onLockedTap={() => setLockModalFeature('Fitness Tests')} onEnterCode={() => setShowCodeModal(true)} />;
-  else if (tab === 'exercises') content = <ExercisesScreen exercises={exercises} blockedIds={blockedIds} onToggleBlock={toggleBlock} starredIds={starredIds} onToggleStar={toggleStar} starLocked={!starUnlocked} />;
+  else if (tab === 'exercises') content = <ExercisesScreen exercises={exercises} lockedSpecial={lockedSpecial} blockedIds={blockedIds} onToggleBlock={toggleBlock} starredIds={starredIds} onToggleStar={toggleStar} starLocked={!starUnlocked} />;
   else if (tab === 'stats') content = <StatsScreen stats={stats} records={exerciseRecords} exercises={exercises} starredIds={starredIds} premiumLocked={premiumLocked} onLocked={() => setLockModalFeature('Progress history')} />;
   else if (tab === 'profile') content = <ProfileMenu onPremiumChange={setPremium} userId={user.id} username={user.username} level={stats.level} onLogout={handleLogout} onPrivacy={() => router.push('/privacy')} onTerms={() => router.push('/terms')} onInstall={() => setShowInstallGuide(true)} onShowIntro={() => setShowOnboarding(true)} installed={installed} allTimeStats={allTimeStats} />;
 

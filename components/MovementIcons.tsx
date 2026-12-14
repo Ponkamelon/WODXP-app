@@ -47,7 +47,7 @@ export const BRAND = {
 export const NEON = BRAND;
 
 export type Equipment = 'kettlebell' | 'dumbbell' | 'bodyweight';
-export type ExerciseCategory = 'push' | 'pull' | 'squat' | 'hinge' | 'carry' | 'core' | 'mobility' | 'conditioning';
+export type ExerciseCategory = 'push' | 'pull' | 'squat' | 'hinge' | 'carry' | 'core' | 'mobility' | 'conditioning' | 'special';
 
 // ============================================================
 // Shared glow filter - applied to icon strokes for an energetic pop
@@ -262,11 +262,12 @@ export const CATEGORY_ICONS: Record<ExerciseCategory, React.ComponentType<IconPr
   core: CoreIcon,
   mobility: MobilityIcon,
   conditioning: ConditioningIcon,
+  special: ConditioningIcon,
 };
 
 export const CATEGORY_LABELS: Record<ExerciseCategory, string> = {
   squat: 'Squat', push: 'Push', pull: 'Pull', hinge: 'Hinge',
-  carry: 'Carry', core: 'Core', mobility: 'Mobility', conditioning: 'Conditioning',
+  carry: 'Carry', core: 'Core', mobility: 'Mobility', conditioning: 'Conditioning', special: 'Special',
 };
 
 export const EQUIPMENT_LABELS: Record<Equipment, string> = {

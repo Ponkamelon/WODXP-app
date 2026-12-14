@@ -10,16 +10,19 @@ export default async function HomePage() {
   if (!user) redirect('/login');
 
   // Fetch user profile + stats + all-time totals in parallel
-  const [{ data: profile }, { data: stats }, { data: allTimeStatsRows }, { data: levelChallenges }, { data: bossBattles }, { count: totalExerciseCount }, { data: classicWods }, { data: wodSummaryRows }, { data: wodMedalRows }] = await Promise.all([
+  const [{ data: profile }, { data: stats }, { data: allTimeStatsRows }, { data: levelChallenges }, { data: bossBattles }, { count: totalExerciseCount }, { data: classicWods }, { data: wodSummaryRows }, { data: wodMedalRows }, { data: specialExercises }, { data: specialUnlockRows }] = await Promise.all([
     supabase.from('users').select('*').eq('id', user.id).single(),
     supabase.from('user_stats').select('*').eq('user_id', user.id).single(),
     supabase.rpc('get_alltime_stats', { p_user_id: user.id }),
     supabase.from('level_challenges').select('*').order('level', { ascending: true }),
     supabase.from('boss_battles').select('*').order('level', { ascending: true }),
-    supabase.from('exercises').select('*', { count: 'exact', head: true }),
+    supabase.from('exercises').select('*', { count: 'exact', head: true }).is('unlock_key', null),
     supabase.from('classic_wods').select('*').order('slot', { ascending: true }),
     supabase.rpc('get_wod_summary', { p_user_id: user.id }),
     supabase.rpc('get_user_wod_medals', { p_user_id: user.id }),
+    // Seasonal exercises (unlock_key set): fetched separately, only playable once the player has unlocked them.
+    supabase.from('exercises').select('*').not('unlock_key', 'is', null).order('name', { ascending: true }),
+    supabase.from('user_special_unlocks').select('unlock_key').eq('user_id', user.id),
   ]);
 
   const wodSummary = wodSummaryRows?.[0] ?? { completed: 0, gold: 0, silver: 0, bronze: 0 };
@@ -38,6 +41,7 @@ export default async function HomePage() {
   const { data: exercises } = await supabase
     .from('exercises')
     .select('*')
+    .is('unlock_key', null)
     .lte('unlock_level', maxLevel)
     .order('unlock_level', { ascending: true });
 
@@ -77,6 +81,8 @@ export default async function HomePage() {
         current_streak: 0, longest_streak: 0, streak_freeze_count: 1,
       }}
       exercises={exercises ?? []}
+      specialExercises={specialExercises ?? []}
+      unlockedSpecialKeys={(specialUnlockRows ?? []).map((r: { unlock_key: string }) => r.unlock_key)}
       challengeExercises={challengeExercises ?? []}
       allTimeStats={{
         totalWorkouts: allTimeStats.total_workouts ?? 0,
