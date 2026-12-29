@@ -5,6 +5,8 @@
  * exercises available in more than one equipment version.
  */
 export const EXERCISE_ILLUSTRATION_IMAGES: Record<string, string> = {
+  'Midnight Press|dumbbell': '/exercise-images/dumbbell/midnight_press.png',
+  'Midnight Squat|bodyweight': '/exercise-images/bodyweight/midnight_squat.png',
   'Santa Sack Toss|kettlebell': '/exercise-images/kettlebell/santa_sack_toss__kettlebell.png',
   'Santa Sack Toss|dumbbell': '/exercise-images/dumbbell/santa_sack_toss__dumbbell.png',
   'Alternating Curl|dumbbell': '/exercise-images/dumbbell/alternating_curl.png',

@@ -710,6 +710,23 @@ function pickVariedExercises(pool: Exercise[], count: number, records?: Record<s
 // ─── Starred exercises (unlocked at Quest level 4) ───
 const STAR_UNLOCK_LEVEL = 4;
 const MAX_STARRED = 100;
+// ─── Seasonal 'Special' exercises: unlocked by finishing a workout inside a date window ───
+// One entry per exercises.unlock_key. The server re-checks the date and the workout (see db/special_exercises_*.sql).
+const SPECIAL_UNLOCKS: Record<string, { rpc: string; inWindow: (month: number, day: number) => boolean; lockedText: string; unlockedText: string }> = {
+  christmas: {
+    rpc: 'claim_christmas_unlock',
+    inWindow: (m, d) => m === 12 && d >= 24 && d <= 26,
+    lockedText: 'Unlocks Dec 24–26: finish a workout',
+    unlockedText: 'Santa Sack Toss is now in Exercises under Special. Merry Christmas!',
+  },
+  newyear: {
+    rpc: 'claim_newyear_unlock',
+    inWindow: (m, d) => (m === 12 && d === 31) || (m === 1 && d === 1),
+    lockedText: 'Unlocks Dec 31–Jan 1: finish a workout',
+    unlockedText: 'Midnight Press and Midnight Squat are now in Exercises under Special. Happy New Year!',
+  },
+};
+
 // ─── Favorite workouts (unlocked at Quest level 9) ───
 const FAVORITE_UNLOCK_LEVEL = 9;
 const MAX_FAVORITES = 5;
@@ -3456,7 +3473,7 @@ function SaveFavoriteCard({ favorite }: { favorite: { unlocked: boolean; count: 
 }
 
 function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, newlyUnlocked, specialUnlocked, unlockedChallenge, xpCapped, clearedChallenges, favorite, onHome }: {
-  specialUnlocked: boolean;
+  specialUnlocked: string[];
   favorite: { unlocked: boolean; count: number; canSave: boolean; onSave: (name: string) => Promise<string | null> };
   xpEarned: number;
   exerciseSummary: SessionExerciseSummary[];
@@ -3524,14 +3541,14 @@ function CompleteScreen({ xpEarned, exerciseSummary, levelUps, streakMessage, ne
         </div>
       )}
 
-      {specialUnlocked && (
-        <div className="mt-4 w-full rounded-2xl border p-5" style={{ borderColor: C.xp, backgroundColor: `${C.xp}15`, boxShadow: `0 0 20px ${C.xp}33` }}>
+      {specialUnlocked.map((key) => (
+        <div key={key} className="mt-4 w-full rounded-2xl border p-5" style={{ borderColor: C.xp, backgroundColor: `${C.xp}15`, boxShadow: `0 0 20px ${C.xp}33` }}>
           <p className="flex items-center justify-center gap-2 text-lg font-bold" style={{ color: C.xp, ...SG }}>
             <Sparkles size={20} /> Special exercise unlocked!
           </p>
-          <p className="mt-1 text-sm" style={{ color: C.text }}>Santa Sack Toss is now in Exercises under Special. Merry Christmas!</p>
+          <p className="mt-1 text-sm" style={{ color: C.text }}>{SPECIAL_UNLOCKS[key]?.unlockedText ?? 'It is now in Exercises under Special.'}</p>
         </div>
-      )}
+      ))}
 
       {unlockedChallenge && (
         <div className="mt-4 w-full rounded-2xl border p-5" style={{ borderColor: unlockedChallenge.isBoss ? C.boss : C.xp, backgroundColor: `${unlockedChallenge.isBoss ? C.boss : C.xp}15`, boxShadow: `0 0 20px ${unlockedChallenge.isBoss ? C.boss : C.xp}33` }}>
@@ -3770,7 +3787,7 @@ function ExercisesScreen({ exercises, lockedSpecial, blockedIds, onToggleBlock, 
           <div key={ex.id} className="flex items-center gap-3 rounded-2xl border p-3" style={{ borderColor: C.border, backgroundColor: C.surface, opacity: 0.55 }}>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 font-bold" style={{ color: C.text, ...SG }}><Lock size={13} className="shrink-0" style={{ color: C.muted }} /><span className="truncate">{ex.name}</span></p>
-              <p className="mt-1 text-[11px] font-medium" style={{ color: C.muted }}>Unlocks Dec 24–26: finish a workout</p>
+              <p className="mt-1 text-[11px] font-medium" style={{ color: C.muted }}>{SPECIAL_UNLOCKS[ex.unlock_key ?? '']?.lockedText ?? 'Special: unlock by finishing a workout'}</p>
               <div className="mt-1.5 flex items-center gap-1.5">
                 {ex.equipment.map((eq) => (
                   <span key={eq} className="flex items-center gap-1 text-[11px] font-medium capitalize" style={{ color: EQUIPMENT_COLORS[eq as Equipment] }}>
@@ -6348,7 +6365,7 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
   // Seasonal 'Special' exercises (unlock_key set) join the list only once the player has unlocked them.
   const [unlockedKeys, setUnlockedKeys] = useState<string[]>(unlockedSpecialKeys);
   const [exercises, setExercises] = useState<Exercise[]>(() => [...initialExercises, ...specialExercises.filter((e) => e.unlock_key && unlockedSpecialKeys.includes(e.unlock_key))]);
-  const [sessionSpecialUnlocked, setSessionSpecialUnlocked] = useState(false);
+  const [sessionSpecialUnlocked, setSessionSpecialUnlocked] = useState<string[]>([]);
   const lockedSpecial = specialExercises.filter((e) => !e.unlock_key || !unlockedKeys.includes(e.unlock_key));
   const unlockedSpecialCount = exercises.filter((e) => e.unlock_key).length;
   // Add-to-Home-Screen: hidden when already running as an installed app.
@@ -6590,17 +6607,23 @@ export default function AppClient({ user, stats: initialStats, exercises: initia
     const previousRecords = exerciseRecords;
     setXpCapped(grantedXp < requestedXp);
     const supabase = createClient();
-    // Christmas: finishing a workout on 24-26 Dec (player's own date) unlocks the Special exercises.
+    // Seasonal Special exercises: finishing a workout inside a window (player's own date) unlocks them.
     // The server re-checks the date and that a workout was really completed; best effort, never blocks.
     let keys = unlockedKeys;
-    let specialJustUnlocked = false;
-    try {
-      const d = new Date();
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const { data: claimed } = await supabase.rpc('claim_christmas_unlock', { p_local_date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` });
-      if (claimed === true) { keys = [...keys, 'christmas']; specialJustUnlocked = true; setUnlockedKeys(keys); }
-    } catch { /* ignore */ }
-    setSessionSpecialUnlocked(specialJustUnlocked);
+    const newlyUnlockedKeys: string[] = [];
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const localDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    for (const [key, cfg] of Object.entries(SPECIAL_UNLOCKS)) {
+      if (keys.includes(key) || !cfg.inWindow(d.getMonth() + 1, d.getDate())) continue;
+      try {
+        const { data: claimed } = await supabase.rpc(cfg.rpc, { p_local_date: localDate });
+        if (claimed === true) { keys = [...keys, key]; newlyUnlockedKeys.push(key); }
+      } catch { /* ignore */ }
+    }
+    const specialJustUnlocked = newlyUnlockedKeys.length > 0;
+    if (specialJustUnlocked) setUnlockedKeys(keys);
+    setSessionSpecialUnlocked(newlyUnlockedKeys);
     const previousStats = stats;
     const { data } = await supabase.from('user_stats').select('*').eq('user_id', user.id).single();
     if (data) {
