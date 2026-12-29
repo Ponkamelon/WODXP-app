@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import BetaClient from '@/components/beta/BetaClient';
-import type { BetaExercise, BetaWorkout } from '@/components/beta/types';
+import type { BetaExercise, BetaWorkout, BetaMeal, MealType } from '@/components/beta/types';
 import BetaLogin from '@/components/beta/BetaLogin';
 
 // Always fresh: depends on who is logged in.
@@ -26,7 +26,8 @@ export default async function BetaPage() {
   // The beta has its own login screen so the son never lands in the game.
   if (!user) return <BetaLogin />;
 
-  const [{ data: exerciseRows }, { data: muscleRows }, { data: workoutRows }] = await Promise.all([
+  const mealsSince = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
+  const [{ data: exerciseRows }, { data: muscleRows }, { data: workoutRows }, { data: mealRows }] = await Promise.all([
     supabase
       .from('exercises')
       .select('id, name, category, difficulty, equipment, instructions, default_sets, default_reps, default_weight_kg')
@@ -38,6 +39,11 @@ export default async function BetaPage() {
       .select('id, finished_at, muscles, duration_seconds, beta_workout_sets(exercise_id, exercise_name, set_no, reps, weight_kg)')
       .order('finished_at', { ascending: false })
       .limit(300),
+    supabase
+      .from('beta_meals')
+      .select('id, eaten_at, meal_type, summary, kcal, protein_g, carbs_g, fat_g')
+      .gte('eaten_at', mealsSince)
+      .order('eaten_at', { ascending: false }),
   ]);
 
   const muscles = new Map<string, MuscleRow>(((muscleRows ?? []) as MuscleRow[]).map((m) => [m.exercise_id, m]));
@@ -68,5 +74,10 @@ export default async function BetaPage() {
     })),
   }));
 
-  return <BetaClient userId={user.id} userEmail={user.email ?? ''} exercises={exercises} initialWorkouts={workouts} />;
+  const meals: BetaMeal[] = ((mealRows ?? []) as Array<{ id: string; eaten_at: string; meal_type: string; summary: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }>).map((m) => ({
+    id: m.id, eatenAt: m.eaten_at, mealType: m.meal_type as MealType, summary: m.summary,
+    kcal: m.kcal, proteinG: Number(m.protein_g), carbsG: Number(m.carbs_g), fatG: Number(m.fat_g),
+  }));
+
+  return <BetaClient userId={user.id} userEmail={user.email ?? ''} exercises={exercises} initialWorkouts={workouts} initialMeals={meals} />;
 }

@@ -59,13 +59,15 @@ function BmiCalculator() {
   );
 }
 
-export default function ProfileTab({ userId, email, prefs, onPrefsChange, workoutCount, onHistoryCleared }: {
+export default function ProfileTab({ userId, email, prefs, onPrefsChange, workoutCount, onHistoryCleared, mealCount, onMealsCleared }: {
   userId: string;
   email: string;
   prefs: BetaPrefs;
   onPrefsChange: (p: BetaPrefs) => void;
   workoutCount: number;
   onHistoryCleared: () => void;
+  mealCount: number;
+  onMealsCleared: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -82,12 +84,15 @@ export default function ProfileTab({ userId, email, prefs, onPrefsChange, workou
   const clearHistory = async () => {
     setBusy(true);
     setMessage(null);
-    const { error } = await createClient().from('beta_workouts').delete().eq('user_id', userId);
+    const supabase = createClient();
+    const { error } = await supabase.from('beta_workouts').delete().eq('user_id', userId);
+    const { error: mealError } = await supabase.from('beta_meals').delete().eq('user_id', userId);
     setBusy(false);
     setConfirmClear(false);
-    if (error) { setMessage('Could not delete your workouts. Try again.'); return; }
+    if (error || mealError) { setMessage('Could not delete everything. Try again.'); return; }
     onHistoryCleared();
-    setMessage('Your beta workout history is deleted.');
+    onMealsCleared();
+    setMessage('Your beta workouts and saved meals are deleted.');
   };
 
   const deleteAccount = async () => {
@@ -138,10 +143,10 @@ export default function ProfileTab({ userId, email, prefs, onPrefsChange, workou
 
       <Card title="Your data">
         <p className="mb-3 text-xs leading-relaxed" style={{ color: B.muted }}>
-          The beta saves the workouts and sets you log ({workoutCount} {workoutCount === 1 ? 'workout' : 'workouts'} loaded). See the <a href="/privacy" className="underline" style={{ color: B.yellow }}>privacy policy</a> for details.
+          The beta saves the workouts and sets you log and the meals you choose to save ({workoutCount} {workoutCount === 1 ? 'workout' : 'workouts'}, {mealCount} {mealCount === 1 ? 'meal' : 'meals'} loaded). Meal photos are never saved. See the <a href="/privacy" className="underline" style={{ color: B.yellow }}>privacy policy</a> for details.
         </p>
         {!confirmClear ? (
-          <button onClick={() => setConfirmClear(true)} disabled={busy || workoutCount === 0} className="rounded-xl border px-4 py-2 text-sm font-semibold disabled:opacity-40" style={{ borderColor: B.border, color: B.text }}>Delete my beta workout history</button>
+          <button onClick={() => setConfirmClear(true)} disabled={busy || (workoutCount === 0 && mealCount === 0)} className="rounded-xl border px-4 py-2 text-sm font-semibold disabled:opacity-40" style={{ borderColor: B.border, color: B.text }}>Delete my beta workouts and meals</button>
         ) : (
           <div className="flex items-center gap-3">
             <button onClick={clearHistory} disabled={busy} className="rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-50" style={{ backgroundColor: B.pink, color: '#fff' }}>Yes, delete all</button>
