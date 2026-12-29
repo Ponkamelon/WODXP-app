@@ -22,6 +22,7 @@ import { DEFAULT_PREFS, loadPrefs, savePrefs, type BetaPrefs } from './prefs';
 import ProgressTab from './ProgressTab';
 import ProfileTab from './ProfileTab';
 import FoodTab from './FoodTab';
+import EnergyCard from './EnergyCard';
 
 // ─── Types ───
 export type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
@@ -467,6 +468,13 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
           ))}
         </div>
         <p className="mt-3 text-xs" style={{ color: B.muted }}>Volume = reps × kg for the sets you ticked off.</p>
+        <EnergyCard
+          seconds={summary.seconds}
+          weightKg={prefs.weightKg}
+          todaysMeals={meals.filter((m) => new Date(m.eatenAt).toDateString() === new Date().toDateString())}
+          onSetWeight={(kg: number) => changePrefs({ ...prefs, weightKg: kg })}
+          onAddMeal={() => { setScreen('tab'); setTab('food'); }}
+        />
         <div className="mt-8 w-full">
           <PrimaryButton onClick={() => { setScreen('tab'); setTab('history'); }}>See history</PrimaryButton>
           <button onClick={() => { setScreen('tab'); setTab('train'); }} className="mt-3 w-full py-3 text-sm font-semibold" style={{ color: B.muted }}>Back to Train</button>

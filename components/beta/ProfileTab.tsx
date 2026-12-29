@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { B, SG, MO, EQUIPMENT_COLOR, EQUIPMENT_LABEL, type BetaEquipment } from './theme';
 import type { BetaPrefs } from './prefs';
+import { validWeight } from '@/lib/betaEnergy';
 
 const EQUIPMENT_ORDER: BetaEquipment[] = ['dumbbell', 'kettlebell', 'bodyweight'];
 
@@ -126,6 +127,16 @@ export default function ProfileTab({ userId, email, prefs, onPrefsChange, workou
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onPrefsChange({ ...prefs, name: e.target.value })}
             className="mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none" style={{ borderColor: B.border, backgroundColor: B.bg, color: B.text }} />
         </label>
+        <label className="mt-4 block text-xs" style={{ color: B.muted }}>Body weight in kg (optional)
+          <input inputMode="decimal" defaultValue={prefs.weightKg === null ? '' : String(prefs.weightKg)} placeholder="Used for the workout energy estimate"
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+              const raw = e.target.value.replace(',', '.').trim();
+              if (raw === '') { onPrefsChange({ ...prefs, weightKg: null }); return; }
+              const kg = Number(raw);
+              if (validWeight(kg)) onPrefsChange({ ...prefs, weightKg: Math.round(kg * 10) / 10 });
+            }}
+            className="mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none" style={{ borderColor: B.border, backgroundColor: B.bg, color: B.text, ...MO }} />
+        </label>
         <p className="mb-2 mt-4 text-xs" style={{ color: B.muted }}>Exercises per workout</p>
         <div className="flex gap-2">
           {[4, 6, 8].map((n) => <Chip key={n} label={String(n)} active={prefs.count === n} color={B.purple} onClick={() => onPrefsChange({ ...prefs, count: n })} />)}
@@ -134,7 +145,7 @@ export default function ProfileTab({ userId, email, prefs, onPrefsChange, workou
         <div className="flex flex-wrap gap-2">
           {EQUIPMENT_ORDER.map((eq) => <Chip key={eq} label={EQUIPMENT_LABEL[eq]} active={prefs.equipment.includes(eq)} color={EQUIPMENT_COLOR[eq]} onClick={() => toggleEquipment(eq)} />)}
         </div>
-        <p className="mt-3 text-xs" style={{ color: B.muted }}>These settings are saved on this device only.</p>
+        <p className="mt-3 text-xs" style={{ color: B.muted }}>These settings, including your weight, are saved on this device only.</p>
       </Card>
 
       <Card title="BMI calculator">
