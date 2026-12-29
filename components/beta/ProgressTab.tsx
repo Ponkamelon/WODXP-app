@@ -4,11 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Search, ChevronRight } from 'lucide-react';
 import { B, SG, MO } from './theme';
 import type { BetaWorkout } from './types';
+import { buildHistories, valueOf, type Metric } from '@/lib/betaStats';
 
-interface Session { date: string; topWeight: number; topWeightReps: number; volume: number; bestReps: number; sets: Array<{ reps: number; weightKg: number }> }
-interface ExerciseHistory { id: string; name: string; sessions: Session[] } // sessions oldest first
-
-type Metric = 'weight' | 'volume' | 'reps';
 const METRIC_LABEL: Record<Metric, string> = { weight: 'Top weight', volume: 'Volume', reps: 'Best reps' };
 const METRIC_UNIT: Record<Metric, string> = { weight: 'kg', volume: 'kg', reps: 'reps' };
 
@@ -17,35 +14,6 @@ function shortDate(iso: string): string {
 }
 function num(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
-}
-
-function buildHistories(workouts: BetaWorkout[]): ExerciseHistory[] {
-  const map = new Map<string, ExerciseHistory>();
-  const oldestFirst = workouts.slice().sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
-  for (const w of oldestFirst) {
-    const byEx = new Map<string, BetaWorkout['sets']>();
-    for (const s of w.sets) byEx.set(s.exerciseId, [...(byEx.get(s.exerciseId) ?? []), s]);
-    byEx.forEach((sets, exId) => {
-      let top = sets[0];
-      for (const s of sets) if (s.weightKg > top.weightKg || (s.weightKg === top.weightKg && s.reps > top.reps)) top = s;
-      const session: Session = {
-        date: w.finishedAt,
-        topWeight: top.weightKg,
-        topWeightReps: top.reps,
-        volume: Math.round(sets.reduce((v, s) => v + s.reps * s.weightKg, 0)),
-        bestReps: Math.max(...sets.map((s) => s.reps)),
-        sets: sets.slice().sort((a, b) => a.setNo - b.setNo).map((s) => ({ reps: s.reps, weightKg: s.weightKg })),
-      };
-      const existing = map.get(exId);
-      if (existing) existing.sessions.push(session);
-      else map.set(exId, { id: exId, name: sets[0].exerciseName, sessions: [session] });
-    });
-  }
-  return Array.from(map.values()).sort((a, b) => b.sessions[b.sessions.length - 1].date.localeCompare(a.sessions[a.sessions.length - 1].date));
-}
-
-function valueOf(s: Session, m: Metric): number {
-  return m === 'weight' ? s.topWeight : m === 'volume' ? s.volume : s.bestReps;
 }
 
 function LineChart({ values, labels, unit }: { values: number[]; labels: string[]; unit: string }) {
@@ -84,10 +52,10 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   );
 }
 
-export default function ProgressTab({ workouts }: { workouts: BetaWorkout[] }) {
+export default function ProgressTab({ workouts, initialOpenId = null }: { workouts: BetaWorkout[]; initialOpenId?: string | null }) {
   const histories = useMemo(() => buildHistories(workouts), [workouts]);
   const [search, setSearch] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
   const [metricChoice, setMetricChoice] = useState<Metric | null>(null);
 
   const open = histories.find((h) => h.id === openId) ?? null;
