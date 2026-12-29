@@ -80,6 +80,7 @@ export default async function PrivacyPage() {
             <li>Seasonal exercises you unlock (for example the Christmas exercise): which one and when. Linked to your account and removed when you delete your account.</li>
             <li>WODXP Beta (a separate test app): the workouts and sets you log there (exercise, reps, weight, date, duration). Linked to your account, not used for XP or levels, and removed when you delete your account.</li>
             <li>WODXP Beta meal photos: when you analyse a meal photo it is sent over a secure connection to Anthropic (the Claude API) to estimate calories, protein and carbs. WODXP does not save the photo. If you choose to save a meal, we store only a short text and the estimated numbers, linked to your account, until you delete them (Profile, Your data) or delete your account. We also store the time of each photo analysis, without the photo, to limit how many you can do per day.</li>
+            <li>WODXP Beta energy estimate: if you enter your body weight (Profile or after a workout), it is stored only on your own device and is never sent to or saved by WODXP. The estimate is calculated in your browser.</li>
           </ul>
           <p style={{ color: C.text, fontWeight: 600 }} className="pt-2">2.3 Social Data (if you use social features)</p>
           <ul className="list-disc pl-5 space-y-1">
