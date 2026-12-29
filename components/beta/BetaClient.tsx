@@ -12,33 +12,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dumbbell, Library, History as HistoryIcon, Shuffle, X, Plus, Check, Trash2, Search,
-  ArrowLeft, RefreshCw, Sparkles, ChevronRight, ChevronDown,
+  ArrowLeft, RefreshCw, Sparkles, ChevronRight, ChevronDown, User,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { EXERCISE_ILLUSTRATION_IMAGES } from '@/lib/exerciseImages';
 import { B, SG, MO, EQUIPMENT_COLOR, EQUIPMENT_LABEL, MUSCLES, MUSCLE_LABEL, type BetaEquipment } from './theme';
+import type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
+import { DEFAULT_PREFS, loadPrefs, savePrefs, type BetaPrefs } from './prefs';
+import ProgressTab from './ProgressTab';
+import ProfileTab from './ProfileTab';
 
 // ─── Types ───
-export interface BetaExercise {
-  id: string;
-  name: string;
-  category: string;
-  difficulty: string;
-  equipment: BetaEquipment[];
-  instructions: string | null;
-  defaultSets: number;
-  defaultReps: number;
-  defaultWeightKg: number;
-  primary: string[];
-  secondary: string[];
-}
-export interface BetaSetRecord { exerciseId: string; exerciseName: string; setNo: number; reps: number; weightKg: number }
-export interface BetaWorkout { id: string; finishedAt: string; muscles: string[]; durationSeconds: number; sets: BetaSetRecord[] }
+export type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
 
 interface SetRow { reps: string; kg: string; done: boolean }
 interface Summary { sets: number; volume: number; seconds: number; exercises: number }
 
-type Tab = 'train' | 'library' | 'history';
+type Tab = 'train' | 'library' | 'history' | 'profile';
 type Screen = 'tab' | 'preview' | 'workout' | 'done';
 
 const EQUIPMENT_ORDER: BetaEquipment[] = ['dumbbell', 'kettlebell', 'bodyweight'];
@@ -210,8 +200,9 @@ function PrimaryButton({ children, onClick, disabled }: { children: React.ReactN
 }
 
 // ─── Main component ───
-export default function BetaClient({ userId, exercises, initialWorkouts }: { userId: string; exercises: BetaExercise[]; initialWorkouts: BetaWorkout[] }) {
+export default function BetaClient({ userId, userEmail, exercises, initialWorkouts }: { userId: string; userEmail: string; exercises: BetaExercise[]; initialWorkouts: BetaWorkout[] }) {
   const [tab, setTab] = useState<Tab>('train');
+  const [historyView, setHistoryView] = useState<'workouts' | 'progress'>('workouts');
   const [screen, setScreen] = useState<Screen>('tab');
   const [workouts, setWorkouts] = useState<BetaWorkout[]>(initialWorkouts);
 
@@ -222,6 +213,22 @@ export default function BetaClient({ userId, exercises, initialWorkouts }: { use
   const [count, setCount] = useState(6);
   const [plan, setPlan] = useState<BetaExercise[]>([]);
   const [planNote, setPlanNote] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<BetaPrefs>(DEFAULT_PREFS);
+
+  // Device-only settings (name, default exercise count, default equipment).
+  useEffect(() => {
+    const p = loadPrefs();
+    setPrefs(p);
+    setCount(p.count);
+    setEquip(new Set(p.equipment));
+  }, []);
+
+  const changePrefs = (p: BetaPrefs) => {
+    setPrefs(p);
+    savePrefs(p);
+    setCount(p.count);
+    setEquip(new Set(p.equipment));
+  };
 
   // Workout in progress
   const [sets, setSets] = useState<Record<string, SetRow[]>>({});
@@ -356,7 +363,7 @@ export default function BetaClient({ userId, exercises, initialWorkouts }: { use
       {withNav && (
         <nav className="fixed inset-x-0 bottom-0 border-t" style={{ borderColor: B.border, backgroundColor: B.surface }}>
           <div className="mx-auto flex max-w-md">
-            {([['train', 'Train', Dumbbell], ['library', 'Library', Library], ['history', 'History', HistoryIcon]] as const).map(([id, label, Icon]) => (
+            {([['train', 'Train', Dumbbell], ['library', 'Library', Library], ['history', 'History', HistoryIcon], ['profile', 'Profile', User]] as const).map(([id, label, Icon]) => (
               <button key={id} onClick={() => setTab(id)} className="flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold" style={{ color: tab === id ? B.pink : B.muted }}>
                 <Icon size={20} />
                 {label}
@@ -369,9 +376,12 @@ export default function BetaClient({ userId, exercises, initialWorkouts }: { use
   );
 
   const title = (
-    <h1 className="text-3xl font-bold" style={{ ...SG, backgroundImage: `linear-gradient(90deg, ${B.pink}, ${B.yellow})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>
-      WODXP BETA
-    </h1>
+    <div className="flex items-center gap-3">
+      <img src="/beta/icon-192.png" alt="WODXP Beta" width={52} height={52} className="rounded-xl" />
+      <h1 className="text-3xl font-bold" style={{ ...SG, backgroundImage: `linear-gradient(90deg, ${B.pink}, ${B.yellow})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>
+        WODXP BETA
+      </h1>
+    </div>
   );
 
   // Workout
@@ -507,15 +517,31 @@ export default function BetaClient({ userId, exercises, initialWorkouts }: { use
   }
   if (tab === 'history') {
     return shell(
-      <HistoryTab
-        workouts={workouts}
-        onDelete={async (id: string) => {
-          const prev = workouts;
-          setWorkouts((w) => w.filter((x) => x.id !== id));
-          const { error } = await createClient().from('beta_workouts').delete().eq('id', id).eq('user_id', userId);
-          if (error) setWorkouts(prev);
-        }}
-      />,
+      <div>
+        <div className="mb-4 flex gap-2">
+          <Chip label="Workouts" active={historyView === 'workouts'} onClick={() => setHistoryView('workouts')} />
+          <Chip label="Progress" active={historyView === 'progress'} onClick={() => setHistoryView('progress')} />
+        </div>
+        {historyView === 'progress' ? (
+          <ProgressTab workouts={workouts} />
+        ) : (
+          <HistoryTab
+            workouts={workouts}
+            onDelete={async (id: string) => {
+              const prev = workouts;
+              setWorkouts((w) => w.filter((x) => x.id !== id));
+              const { error } = await createClient().from('beta_workouts').delete().eq('id', id).eq('user_id', userId);
+              if (error) setWorkouts(prev);
+            }}
+          />
+        )}
+      </div>,
+      true,
+    );
+  }
+  if (tab === 'profile') {
+    return shell(
+      <ProfileTab userId={userId} email={userEmail} prefs={prefs} onPrefsChange={changePrefs} workoutCount={workouts.length} onHistoryCleared={() => setWorkouts([])} />,
       true,
     );
   }
@@ -523,7 +549,7 @@ export default function BetaClient({ userId, exercises, initialWorkouts }: { use
   // Train (home)
   return shell(
     <div>
-      <div className="mb-6">{title}<p className="mt-1 text-sm" style={{ color: B.muted }}>Pick what you want to train.</p></div>
+      <div className="mb-6">{title}<p className="mt-1 text-sm" style={{ color: B.muted }}>{prefs.name ? `Hi ${prefs.name}! ` : ''}Pick what you want to train.</p></div>
 
       <p className="mb-2 text-xs font-medium uppercase tracking-wider" style={{ color: B.muted }}>Muscle group</p>
       <div className="flex flex-wrap gap-2">

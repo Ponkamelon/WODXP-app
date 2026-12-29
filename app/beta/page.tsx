@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
-import BetaClient, { type BetaExercise, type BetaWorkout } from '@/components/beta/BetaClient';
+import BetaClient from '@/components/beta/BetaClient';
+import type { BetaExercise, BetaWorkout } from '@/components/beta/types';
 import BetaLogin from '@/components/beta/BetaLogin';
 
 // Always fresh: depends on who is logged in.
@@ -36,7 +37,7 @@ export default async function BetaPage() {
       .from('beta_workouts')
       .select('id, finished_at, muscles, duration_seconds, beta_workout_sets(exercise_id, exercise_name, set_no, reps, weight_kg)')
       .order('finished_at', { ascending: false })
-      .limit(30),
+      .limit(300),
   ]);
 
   const muscles = new Map<string, MuscleRow>(((muscleRows ?? []) as MuscleRow[]).map((m) => [m.exercise_id, m]));
@@ -67,5 +68,5 @@ export default async function BetaPage() {
     })),
   }));
 
-  return <BetaClient userId={user.id} exercises={exercises} initialWorkouts={workouts} />;
+  return <BetaClient userId={user.id} userEmail={user.email ?? ''} exercises={exercises} initialWorkouts={workouts} />;
 }

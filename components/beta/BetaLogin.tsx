@@ -31,6 +31,7 @@ export default function BetaLogin() {
     <div className="flex min-h-screen w-full flex-col items-center justify-center px-6" style={{ backgroundColor: B.bg, color: B.text, fontFamily: "'Inter', sans-serif" }}>
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
+          <img src="/beta/icon-512.png" alt="WODXP Beta" width={160} height={160} className="mx-auto mb-3 rounded-3xl" />
           <h1 className="text-4xl font-bold" style={{ fontFamily: "'Oswald', sans-serif", backgroundImage: `linear-gradient(90deg, ${B.pink}, ${B.yellow})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>
             WODXP BETA
           </h1>
