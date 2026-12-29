@@ -12,15 +12,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dumbbell, Library, History as HistoryIcon, Shuffle, X, Plus, Check, Trash2, Search,
-  ArrowLeft, RefreshCw, Sparkles, ChevronRight, ChevronDown, User,
+  ArrowLeft, RefreshCw, Sparkles, ChevronRight, ChevronDown, User, Utensils,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { EXERCISE_ILLUSTRATION_IMAGES } from '@/lib/exerciseImages';
 import { B, SG, MO, EQUIPMENT_COLOR, EQUIPMENT_LABEL, MUSCLES, MUSCLE_LABEL, type BetaEquipment } from './theme';
-import type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
+import type { BetaExercise, BetaSetRecord, BetaWorkout, BetaMeal } from './types';
 import { DEFAULT_PREFS, loadPrefs, savePrefs, type BetaPrefs } from './prefs';
 import ProgressTab from './ProgressTab';
 import ProfileTab from './ProfileTab';
+import FoodTab from './FoodTab';
 
 // ─── Types ───
 export type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
@@ -28,7 +29,7 @@ export type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
 interface SetRow { reps: string; kg: string; done: boolean }
 interface Summary { sets: number; volume: number; seconds: number; exercises: number }
 
-type Tab = 'train' | 'library' | 'history' | 'profile';
+type Tab = 'train' | 'library' | 'history' | 'food' | 'profile';
 type Screen = 'tab' | 'preview' | 'workout' | 'done';
 
 const EQUIPMENT_ORDER: BetaEquipment[] = ['dumbbell', 'kettlebell', 'bodyweight'];
@@ -200,11 +201,12 @@ function PrimaryButton({ children, onClick, disabled }: { children: React.ReactN
 }
 
 // ─── Main component ───
-export default function BetaClient({ userId, userEmail, exercises, initialWorkouts }: { userId: string; userEmail: string; exercises: BetaExercise[]; initialWorkouts: BetaWorkout[] }) {
+export default function BetaClient({ userId, userEmail, exercises, initialWorkouts, initialMeals }: { userId: string; userEmail: string; exercises: BetaExercise[]; initialWorkouts: BetaWorkout[]; initialMeals: BetaMeal[] }) {
   const [tab, setTab] = useState<Tab>('train');
   const [historyView, setHistoryView] = useState<'workouts' | 'progress'>('workouts');
   const [screen, setScreen] = useState<Screen>('tab');
   const [workouts, setWorkouts] = useState<BetaWorkout[]>(initialWorkouts);
+  const [meals, setMeals] = useState<BetaMeal[]>(initialMeals);
 
   // Train: selection
   const [muscles, setMuscles] = useState<string[]>([]);
@@ -363,7 +365,7 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
       {withNav && (
         <nav className="fixed inset-x-0 bottom-0 border-t" style={{ borderColor: B.border, backgroundColor: B.surface }}>
           <div className="mx-auto flex max-w-md">
-            {([['train', 'Train', Dumbbell], ['library', 'Library', Library], ['history', 'History', HistoryIcon], ['profile', 'Profile', User]] as const).map(([id, label, Icon]) => (
+            {([['train', 'Train', Dumbbell], ['library', 'Library', Library], ['history', 'History', HistoryIcon], ['food', 'Food', Utensils], ['profile', 'Profile', User]] as const).map(([id, label, Icon]) => (
               <button key={id} onClick={() => setTab(id)} className="flex flex-1 flex-col items-center gap-1 py-3 text-[11px] font-semibold" style={{ color: tab === id ? B.pink : B.muted }}>
                 <Icon size={20} />
                 {label}
@@ -539,9 +541,12 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
       true,
     );
   }
+  if (tab === 'food') {
+    return shell(<FoodTab userId={userId} meals={meals} onMealsChange={setMeals} />, true);
+  }
   if (tab === 'profile') {
     return shell(
-      <ProfileTab userId={userId} email={userEmail} prefs={prefs} onPrefsChange={changePrefs} workoutCount={workouts.length} onHistoryCleared={() => setWorkouts([])} />,
+      <ProfileTab userId={userId} email={userEmail} prefs={prefs} onPrefsChange={changePrefs} workoutCount={workouts.length} onHistoryCleared={() => setWorkouts([])} mealCount={meals.length} onMealsCleared={() => setMeals([])} />,
       true,
     );
   }
