@@ -12,8 +12,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 // /privacy and /terms must stay public: app stores (and anyone) need to reach
 // them without logging in first, and they are linked from the signup form.
 // /api/stripe-webhook is called by Stripe's servers (no login); it verifies Stripe's signature itself.
+// /beta is a separate test app with its own login screen (the page itself checks the session; data is protected by RLS).
 // /api/keepalive is called by the Vercel daily cron (no login); it only runs one tiny read-only query.
-const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/privacy', '/terms', '/api/stripe-webhook', '/api/keepalive'];
+const PUBLIC_ROUTES = ['/login', '/signup', '/auth/callback', '/privacy', '/terms', '/api/stripe-webhook', '/api/keepalive', '/beta'];
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
