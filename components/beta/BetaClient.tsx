@@ -12,10 +12,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dumbbell, Library, History as HistoryIcon, Shuffle, X, Plus, Check, Trash2, Search,
-  ArrowLeft, RefreshCw, Sparkles, ChevronRight, ChevronDown, User, Utensils, Home,
+  ArrowLeft, RefreshCw, Sparkles, ChevronRight, ChevronDown, User, Utensils, Home, ZoomIn,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { EXERCISE_ILLUSTRATION_IMAGES } from '@/lib/exerciseImages';
 import { B, SG, MO, EQUIPMENT_COLOR, EQUIPMENT_LABEL, MUSCLES, MUSCLE_LABEL, type BetaEquipment } from './theme';
 import type { BetaExercise, BetaSetRecord, BetaWorkout, BetaMeal } from './types';
 import { DEFAULT_PREFS, loadPrefs, savePrefs, type BetaPrefs } from './prefs';
@@ -24,6 +23,7 @@ import ProfileTab from './ProfileTab';
 import FoodTab from './FoodTab';
 import EnergyCard from './EnergyCard';
 import HomeTab from './HomeTab';
+import ExerciseDetail, { imageFor } from './ExerciseDetail';
 
 // ─── Types ───
 export type { BetaExercise, BetaSetRecord, BetaWorkout } from './types';
@@ -55,14 +55,6 @@ function isComplex(name: string): boolean {
 function primaryEquipment(ex: BetaExercise, wanted: Set<BetaEquipment>): BetaEquipment {
   const match = EQUIPMENT_ORDER.find((e) => ex.equipment.includes(e) && wanted.has(e));
   return match ?? EQUIPMENT_ORDER.find((e) => ex.equipment.includes(e)) ?? 'bodyweight';
-}
-
-function imageFor(ex: BetaExercise): string | null {
-  for (const eq of ex.equipment) {
-    const src = EXERCISE_ILLUSTRATION_IMAGES[`${ex.name}|${eq}`];
-    if (src) return src;
-  }
-  return null;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -176,16 +168,22 @@ function MuscleTags({ ex }: { ex: BetaExercise }) {
   );
 }
 
-function ExerciseImage({ ex, size = 'md' }: { ex: BetaExercise; size?: 'sm' | 'md' }) {
+function ExerciseImage({ ex, size = 'md', onOpen }: { ex: BetaExercise; size?: 'sm' | 'md'; onOpen?: () => void }) {
   const src = imageFor(ex);
   const dim = size === 'sm' ? 'h-14 w-14' : 'w-full max-w-xs';
-  if (src) {
-    return <img src={src} alt={ex.name} className={`${dim} rounded-xl object-cover`} loading="lazy" />;
-  }
-  return (
+  const visual = src ? (
+    <img src={src} alt={ex.name} className={`${dim} rounded-xl object-cover`} loading="lazy" />
+  ) : (
     <div className={`${size === 'sm' ? 'h-14 w-14' : 'h-48 w-full max-w-xs'} flex items-center justify-center rounded-xl`} style={{ backgroundColor: B.surface2, color: B.muted }}>
       <Dumbbell size={size === 'sm' ? 20 : 40} />
     </div>
+  );
+  if (!onOpen) return visual;
+  return (
+    <button onClick={onOpen} aria-label={`Show ${ex.name} larger with instructions`} className="relative shrink-0 rounded-xl" style={{ outline: `1px solid ${B.border}` }}>
+      {visual}
+      <span className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: 'rgba(20,8,31,0.85)', color: B.yellow }}><ZoomIn size={12} /></span>
+    </button>
   );
 }
 
@@ -207,6 +205,7 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
   const [tab, setTab] = useState<Tab>('home');
   const [historyView, setHistoryView] = useState<'workouts' | 'progress'>('workouts');
   const [progressFocus, setProgressFocus] = useState<string | null>(null);
+  const [detail, setDetail] = useState<BetaExercise | null>(null);
   const [screen, setScreen] = useState<Screen>('tab');
   const [workouts, setWorkouts] = useState<BetaWorkout[]>(initialWorkouts);
   const [meals, setMeals] = useState<BetaMeal[]>(initialMeals);
@@ -365,6 +364,7 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
   const shell = (children: React.ReactNode, withNav: boolean) => (
     <div className="min-h-screen w-full" style={{ backgroundColor: B.bg, color: B.text, fontFamily: "'Inter', sans-serif" }}>
       <div className="mx-auto w-full max-w-md px-4 pb-28 pt-6">{children}</div>
+      {detail && <ExerciseDetail exercise={detail} onClose={() => setDetail(null)} />}
       {withNav && (
         <nav className="fixed inset-x-0 bottom-0 border-t" style={{ borderColor: B.border, backgroundColor: B.surface }}>
           <div className="mx-auto flex max-w-md">
@@ -402,7 +402,7 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
           {plan.map((ex) => (
             <div key={ex.id} className="rounded-2xl border p-3" style={{ borderColor: B.border, backgroundColor: B.surface }}>
               <div className="flex items-start gap-3">
-                <ExerciseImage ex={ex} size="sm" />
+                <ExerciseImage ex={ex} size="sm" onOpen={() => setDetail(ex)} />
                 <div className="min-w-0 flex-1">
                   <p className="font-bold leading-tight" style={SG}>{ex.name}</p>
                   <div className="mt-1"><MuscleTags ex={ex} /></div>
@@ -502,7 +502,7 @@ export default function BetaClient({ userId, userEmail, exercises, initialWorkou
         <div className="flex flex-col gap-2">
           {plan.map((ex, i) => (
             <div key={ex.id} className="flex items-center gap-3 rounded-2xl border p-3" style={{ borderColor: B.border, backgroundColor: B.surface }}>
-              <ExerciseImage ex={ex} size="sm" />
+              <ExerciseImage ex={ex} size="sm" onOpen={() => setDetail(ex)} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold" style={SG}>{ex.name}</p>
                 <div className="mt-1"><MuscleTags ex={ex} /></div>
@@ -665,32 +665,7 @@ function LibraryTab({ exercises }: { exercises: BetaExercise[] }) {
       )}
       {filtered.length === 0 && <p className="py-8 text-center text-sm" style={{ color: B.muted }}>No exercises match.</p>}
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ backgroundColor: 'rgba(10,3,20,0.8)' }} onClick={() => setOpen(null)}>
-          <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border p-5" style={{ borderColor: B.border, backgroundColor: B.surface }} onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <h3 className="text-xl font-bold leading-tight" style={SG}>{open.name}</h3>
-              <button onClick={() => setOpen(null)} aria-label="Close" style={{ color: B.muted }}><X size={22} /></button>
-            </div>
-            <div className="flex justify-center"><ExerciseImage ex={open} /></div>
-            <div className="mt-3"><EquipmentDots equipment={open.equipment} /></div>
-            <p className="mb-1 mt-4 text-xs font-medium uppercase tracking-wider" style={{ color: B.muted }}>Main muscles</p>
-            <p className="text-sm">{open.primary.map((m) => MUSCLE_LABEL[m] ?? m).join(', ') || '–'}</p>
-            {open.secondary.length > 0 && (
-              <>
-                <p className="mb-1 mt-3 text-xs font-medium uppercase tracking-wider" style={{ color: B.muted }}>Also works</p>
-                <p className="text-sm">{open.secondary.map((m) => MUSCLE_LABEL[m] ?? m).join(', ')}</p>
-              </>
-            )}
-            {open.instructions && (
-              <>
-                <p className="mb-1 mt-3 text-xs font-medium uppercase tracking-wider" style={{ color: B.muted }}>How to</p>
-                <p className="text-sm leading-relaxed">{open.instructions}</p>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {open && <ExerciseDetail exercise={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
